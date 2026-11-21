@@ -38,7 +38,7 @@ no way to guess that a plugin wants compiling:
 ```lua
 vim.pack.add({
     {
-        src = "https://github.com/lvim-tech/lvim-fuzzy",
+        src = "https://github.com/lvim-tech/lvim-fuzzy-nvim",
         build = "sh native/build.sh",
         built = function(ctx)
             return vim.fn.filereadable(ctx.dir .. "/native/build/liblvimfuzzy.so") == 1

@@ -16,7 +16,7 @@ lvim-picker against fzf-lua, tv.nvim, snacks.picker, mini.pick and telescope, ea
 plugin with its default settings: the picker opens on the same command (`cat <corpus>`), the whole
 list loads, a query is typed as keys and timed until that plugin's result for it is ready. Milliseconds, lower is
 better; AMD Ryzen 9 3900XT (24 threads). The method, the notes and the harness are in
-[lvim-picker](https://github.com/lvim-tech/lvim-picker#speed) (`bench/run.sh`).
+[lvim-picker](https://github.com/lvim-tech/lvim-fuzzy-picker#speed) (`bench/run.sh`).
 
 **files** — 1 000 000 paths under `$HOME`
 
