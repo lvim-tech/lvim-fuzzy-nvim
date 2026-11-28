@@ -109,6 +109,48 @@ local function wipe_later(buf)
     end, 1500)
 end
 
+--- The window shows the file's text and nothing beside it: no numbers, signs, fold column or cursor line (the finder draws its
+--- own bar of the lines shown above it). Set on every show, so the first paint is already clean, and kept: the user's own
+--- options are applied by their config at startup, on `UIEnter` or a `VeryLazy` — after the first file is already shown,
+--- and again for every window the preview opens — so they are put back whenever one of them is set (and on a new window).
+local function plain_window()
+    local o = vim.o
+    o.number, o.relativenumber = false, false
+    o.cursorline, o.cursorcolumn = false, false
+    o.signcolumn, o.foldcolumn, o.statuscolumn = "no", "0", ""
+    -- the window's own values too (a window that was already open keeps the ones it had)
+    local wo = vim.wo[api.nvim_get_current_win()]
+    wo.number, wo.relativenumber = false, false
+    wo.cursorline, wo.cursorcolumn = false, false
+    wo.signcolumn, wo.foldcolumn, wo.statuscolumn = "no", "0", ""
+end
+
+local keeping = false
+
+--- Keep the window plain for the whole life of the instance (once).
+local function keep_plain()
+    if keeping then
+        return
+    end
+    keeping = true
+    local group = api.nvim_create_augroup("lvim_fuzzy_plain", { clear = true })
+    local busy = false
+    local function again()
+        if busy then
+            return
+        end
+        busy = true
+        pcall(plain_window)
+        busy = false
+    end
+    api.nvim_create_autocmd({ "WinEnter", "BufWinEnter", "UIEnter", "VimEnter" }, { group = group, callback = again })
+    api.nvim_create_autocmd("OptionSet", {
+        group = group,
+        pattern = "number,relativenumber,cursorline,cursorcolumn,signcolumn,foldcolumn,statuscolumn",
+        callback = again,
+    })
+end
+
 --- Show one result.
 ---@param opts { path: string, line?: integer, col?: integer, text?: string, query?: string }
 function M.show(opts)
@@ -129,6 +171,8 @@ function M.show(opts)
         api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(opts.text or "", "\n", { plain = true }))
         api.nvim_set_current_buf(buf)
     end
+    plain_window()
+    keep_plain()
     wipe_pending[buf] = nil
     if prev ~= buf then
         wipe_later(prev)
