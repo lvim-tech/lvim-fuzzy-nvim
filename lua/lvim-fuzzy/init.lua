@@ -54,6 +54,7 @@ int lvimfuzzy_ctx_match(int id, const char *query, int query_len, const lvimfuzz
                         const int *boosts, int nboosts,
                         int *out_idx, int *out_score, int cap, int *out_total);
 void lvimfuzzy_ctx_drop(int id);
+const char *lvimfuzzy_last_error(int *out_len);
 int lvimfuzzy_positions(const char *text, int text_len, const char *query, int query_len,
                         const lvimfuzzy_opts *opts, int *out, int max);
 int lvimfuzzy_highlights(const char *text, int text_len, const char *query, int query_len,
@@ -264,6 +265,17 @@ local function run(id, n, query, opts, boosts)
         end
     end
     local cnt = lib.lvimfuzzy_ctx_match(id, query, #query, copts(opts), bbuf, nb, oi, os, cap, total_buf)
+    if cnt <= 0 then
+        -- a panic caught in the library (it answers 0 then): said once, the editor goes on (an older library has no such function)
+        local ok, text = pcall(function()
+            local len = ffi.new("int[1]")
+            local p = lib.lvimfuzzy_last_error(len)
+            return len[0] > 0 and ffi.string(p, len[0]) or nil
+        end)
+        if ok and text then
+            vim.notify_once("lvim-fuzzy: the matcher failed: " .. text, vim.log.levels.ERROR)
+        end
+    end
     local out = {}
     for k = 1, cnt do
         out[k] = { index = oi[k - 1] + 1, score = os[k - 1] }

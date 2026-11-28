@@ -150,8 +150,44 @@ thread_local! {
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry { map: HashMap::new(), next: 1 });
 }
 
+/// The text of the last panic that was caught at the C boundary (`lvimfuzzy_last_error`).
+static LAST_ERROR: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+/// Run `f`; a panic in it is caught (it must not unwind into LuaJIT: that would end Neovim), its text kept in [`LAST_ERROR`], and `default`
+/// returned — the callers turn that into -1 / 0 / null, which the Lua side reports once.
+fn guard<T>(default: T, f: impl FnOnce() -> T + std::panic::UnwindSafe) -> T {
+    match std::panic::catch_unwind(f) {
+        Ok(v) => v,
+        Err(e) => {
+            let text = e.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| e.downcast_ref::<String>().cloned()).unwrap_or_else(|| "panic".into());
+            if let Ok(mut l) = LAST_ERROR.lock() {
+                *l = text;
+            }
+            default
+        }
+    }
+}
+
 fn with_ctx<R>(id: i32, f: impl FnOnce(&mut Ctx) -> R) -> Option<R> {
-    REGISTRY.with(|r| r.borrow_mut().map.get_mut(&id).map(f))
+    // (a panic inside leaves the registry as it was: the borrow ends as the stack unwinds)
+    guard(None, std::panic::AssertUnwindSafe(|| REGISTRY.with(|r| r.borrow_mut().map.get_mut(&id).map(f))))
+}
+
+/// The text of the last panic caught in this library (empty when none); valid until the next one. `*out_len` is its length.
+///
+/// # Safety
+/// `out_len` is null or points to a writable int.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn lvimfuzzy_last_error(out_len: *mut i32) -> *const c_char {
+    static COPY: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
+    // (taken: the text is given once)
+    let text = LAST_ERROR.lock().map(|mut l| std::mem::take(&mut *l)).unwrap_or_default();
+    let mut c = COPY.lock().unwrap_or_else(|e| e.into_inner());
+    *c = text.into_bytes();
+    if !out_len.is_null() {
+        unsafe { *out_len = c.len() as i32 };
+    }
+    c.as_ptr() as *const c_char
 }
 
 /// # Safety
@@ -271,15 +307,21 @@ pub extern "C" fn lvimfuzzy_avx2() -> i32 {
 /// Lua list.
 #[unsafe(no_mangle)]
 pub extern "C" fn lvimfuzzy_ctx_new(skip_empty: i32) -> i32 {
-    REGISTRY.with(|r| {
-        let mut r = r.borrow_mut();
-        let id = r.next;
-        r.next = r.next.checked_add(1).unwrap_or(1);
-        let mut store = Store::new();
-        store.skip_empty = skip_empty != 0;
-        r.map.insert(id, Ctx { store, last: None });
-        id
-    })
+    // (-1 when it panics: the Lua side treats a handle below 1 as a failure)
+    guard(
+        -1,
+        std::panic::AssertUnwindSafe(|| {
+            REGISTRY.with(|r| {
+                let mut r = r.borrow_mut();
+                let id = r.next;
+                r.next = r.next.checked_add(1).unwrap_or(1);
+                let mut store = Store::new();
+                store.skip_empty = skip_empty != 0;
+                r.map.insert(id, Ctx { store, last: None });
+                id
+            })
+        }),
+    )
 }
 
 /// Add `n` candidates: `data` holds them back to back, `offs` their n + 1
@@ -421,9 +463,14 @@ pub unsafe extern "C" fn lvimfuzzy_ctx_match(
 /// Drop a context and its memory. An unknown handle is ignored.
 #[unsafe(no_mangle)]
 pub extern "C" fn lvimfuzzy_ctx_drop(id: i32) {
-    REGISTRY.with(|r| {
-        r.borrow_mut().map.remove(&id);
-    });
+    guard(
+        (),
+        std::panic::AssertUnwindSafe(|| {
+            REGISTRY.with(|r| {
+                r.borrow_mut().map.remove(&id);
+            });
+        }),
+    );
 }
 
 // ─── positions ──────────────────────────────────────────────────────────────
@@ -476,19 +523,25 @@ unsafe fn positions_into(
     let t = text_of(unsafe { bytes(text, text_len) });
     let q = text_of(unsafe { bytes(query, query_len) });
     let opts = unsafe { Opts::read(opts) };
-    let Some(chars) = match_chars(&t, &q, opts, all) else {
-        return -1;
-    };
-    let vals: Vec<i32> = if bytes_out {
-        byte_columns(&t, &chars)
-    } else {
-        chars.iter().map(|&c| c as i32).collect()
-    };
-    let n = vals.len().min(max.max(0) as usize);
-    if n > 0 && !out.is_null() {
-        unsafe { slice::from_raw_parts_mut(out, n) }.copy_from_slice(&vals[..n]);
-    }
-    n as i32
+    // a panic anywhere in here is caught (-1)
+    guard(
+        -1,
+        std::panic::AssertUnwindSafe(|| {
+            let Some(chars) = match_chars(&t, &q, opts, all) else {
+                return -1;
+            };
+            let vals: Vec<i32> = if bytes_out {
+                byte_columns(&t, &chars)
+            } else {
+                chars.iter().map(|&c| c as i32).collect()
+            };
+            let n = vals.len().min(max.max(0) as usize);
+            if n > 0 && !out.is_null() {
+                unsafe { slice::from_raw_parts_mut(out, n) }.copy_from_slice(&vals[..n]);
+            }
+            n as i32
+        }),
+    )
 }
 
 /// The scored alignment of `query` in `text` as 1-based byte columns (every byte
@@ -540,6 +593,21 @@ pub unsafe extern "C" fn lvimfuzzy_highlights(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A panic inside a call is caught at the boundary: the call answers its "nothing" value, the text is kept, and the process lives.
+    #[test]
+    fn a_panic_does_not_cross_the_boundary() {
+        let id = lvimfuzzy_ctx_new(0);
+        let r: Option<i32> = with_ctx(id, |_| -> i32 { panic!("boom") });
+        assert_eq!(r, None);
+        let mut n = 0i32;
+        let p = unsafe { lvimfuzzy_last_error(&mut n) };
+        let text = unsafe { std::slice::from_raw_parts(p as *const u8, n as usize) };
+        assert_eq!(std::str::from_utf8(text).unwrap(), "boom");
+        // the context still works
+        assert_eq!(with_ctx(id, |c| c.store.len() as i32), Some(0));
+        lvimfuzzy_ctx_drop(id);
+    }
 
     fn ctx_of(items: &[&str], skip_empty: bool) -> i32 {
         let id = lvimfuzzy_ctx_new(skip_empty as i32);

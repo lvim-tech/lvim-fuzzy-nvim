@@ -2,6 +2,7 @@
 name = "lvim-fuzzy-native"
 version = "0.2.0"
 edition = "2024"
+rust-version = "1.88"
 license = "BSD-3-Clause"
 description = "lvim-fuzzy native library: the C ABI over lvim-fuzzy-core for Neovim (LuaJIT FFI)"
 
@@ -14,10 +15,10 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # The search engine shared with lvim-fuzzy-cli. Pinned to a commit so every build
 # ranks the same way; moved to a tag once lvim-fuzzy-core is tagged.
-lvim-fuzzy-core = { git = "https://github.com/lvim-tech/lvim-fuzzy-core", rev = "6e459f74c60db4ee40edd1c4611d569e90e2b5fa" }
+lvim-fuzzy-core = { git = "https://github.com/lvim-tech/lvim-fuzzy-core.git", rev = "6e459f74c60db4ee40edd1c4611d569e90e2b5fa" }
 
 [profile.release]
 opt-level = 3
 lto = "fat"
 codegen-units = 1
-panic = "abort"
+panic = "unwind"
