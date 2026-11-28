@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 # The search engine shared with lvim-fuzzy-cli. Pinned to a commit so every build
 # ranks the same way; moved to a tag once lvim-fuzzy-core is tagged.
-lvim-fuzzy-core = { git = "https://github.com/lvim-tech/lvim-fuzzy-core.git", rev = "6e459f74c60db4ee40edd1c4611d569e90e2b5fa" }
+lvim-fuzzy-core = { git = "https://github.com/lvim-tech/lvim-fuzzy-core.git", rev = "2046e0d6c740431340c81e3d89c46e8a361f68d7" }
 
 [profile.release]
 opt-level = 3
