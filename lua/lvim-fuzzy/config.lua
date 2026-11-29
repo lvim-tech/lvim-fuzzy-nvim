@@ -16,6 +16,7 @@
 ---@field scheme         "default"|"path"|"history"
 ---@field typos          integer|"auto"    characters a fuzzy term may miss
 ---@field exact_window   integer?          widest window scored exactly; nil = the engine's default
+---@field preview_wrap    boolean           soft-wrap long lines in the lfz / lvc preview (default true)
 
 ---@type LvimFuzzyConfig
 return {
@@ -33,4 +34,6 @@ return {
     scheme = "default",
     typos = 0,
     exact_window = nil,
+    -- Soft-wrap long lines in the preview of lfz / lvc (the Neovim that shows the file). false = cut at the edge.
+    preview_wrap = true,
 }

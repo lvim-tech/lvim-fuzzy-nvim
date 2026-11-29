@@ -115,14 +115,18 @@ end
 --- and again for every window the preview opens — so they are put back whenever one of them is set (and on a new window).
 local function plain_window()
     local o = vim.o
+    -- long lines continue on the next rows (no "↳" marker) unless `preview_wrap = false`
+    local wrap = require("lvim-fuzzy.config").preview_wrap ~= false
     o.number, o.relativenumber = false, false
     o.cursorline, o.cursorcolumn = false, false
     o.signcolumn, o.foldcolumn, o.statuscolumn = "no", "0", ""
+    o.wrap = wrap
     -- the window's own values too (a window that was already open keeps the ones it had)
     local wo = vim.wo[api.nvim_get_current_win()]
     wo.number, wo.relativenumber = false, false
     wo.cursorline, wo.cursorcolumn = false, false
     wo.signcolumn, wo.foldcolumn, wo.statuscolumn = "no", "0", ""
+    wo.wrap, wo.showbreak = wrap, ""
 end
 
 local keeping = false
@@ -146,7 +150,7 @@ local function keep_plain()
     api.nvim_create_autocmd({ "WinEnter", "BufWinEnter", "UIEnter", "VimEnter" }, { group = group, callback = again })
     api.nvim_create_autocmd("OptionSet", {
         group = group,
-        pattern = "number,relativenumber,cursorline,cursorcolumn,signcolumn,foldcolumn,statuscolumn",
+        pattern = "number,relativenumber,cursorline,cursorcolumn,signcolumn,foldcolumn,statuscolumn,wrap",
         callback = again,
     })
 end
