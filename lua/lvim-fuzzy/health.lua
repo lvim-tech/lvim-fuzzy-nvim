@@ -43,6 +43,12 @@ function M.check()
     local h = vim.health
     h.start("lvim-fuzzy")
 
+    if pcall(require, "lvim-utils.utils") then
+        h.ok("lvim-utils found")
+    else
+        h.error("lvim-utils not found — required: setup() merges options through it")
+    end
+
     check_config(h)
 
     if not fuzzy.native_loaded() then

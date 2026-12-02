@@ -32,6 +32,10 @@ older library (ABI 1-6, which had a matcher of its own) is refused.
 The result order is TOTAL and deterministic: score descending, then the
 shorter candidate, then the earlier one.
 
+Requirements: lvim-utils (lvim-tech/lvim-utils) and the built native library
+(|lvim-fuzzy-build|). lvim-pack reads `lua/lvim-fuzzy/pack.lua` and installs
+lvim-utils by itself; other plugin managers do not, so list it.
+
 ==============================================================================
 2. QUERIES                                              *lvim-fuzzy-queries*
 

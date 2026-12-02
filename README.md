@@ -23,6 +23,8 @@ only the previous matches.
 
 ## Installation
 
+Requires [lvim-utils](https://github.com/lvim-tech/lvim-utils). lvim-pack reads `lua/lvim-fuzzy/pack.lua` and installs the required plugins by itself; other plugin managers do not, so list them.
+
 Install with the lvim-tech installer (**lvim-installer**) or Neovim's native
 [`vim.pack`](https://neovim.io/doc/user/pack.html), and build the library (needs
 a Rust toolchain; the first build fetches lvim-fuzzy-core from GitHub, pinned to
@@ -37,6 +39,7 @@ no way to guess that a plugin wants compiling:
 
 ```lua
 vim.pack.add({
+    { src = "https://github.com/lvim-tech/lvim-utils" },
     {
         src = "https://github.com/lvim-tech/lvim-fuzzy-nvim",
         build = "sh native/build.sh",
