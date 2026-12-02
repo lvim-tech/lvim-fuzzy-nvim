@@ -597,14 +597,8 @@ M.has_boost = M.native_loaded
 --- Merge user options into the live config (in place).
 ---@param opts? LvimFuzzyConfig
 function M.setup(opts)
-    local ok_utils, utils = pcall(require, "lvim-utils.utils")
-    if ok_utils and utils.merge then
-        utils.merge(config, opts or {})
-    elseif opts then
-        for k, v in pairs(opts) do
-            config[k] = v
-        end
-    end
+    local utils = require("lvim-utils.utils")
+    utils.merge(config, opts or {})
     -- a changed library_path is probed again
     if opts and opts.library_path then
         probed, lib, lib_path, load_error = false, nil, nil, nil

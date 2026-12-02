@@ -3,8 +3,8 @@
 ---@module "lvim-fuzzy.pack"
 
 return {
-    requires = {},
-    optional = {
+    requires = {
         "lvim-tech/lvim-utils",
     },
+    optional = {},
 }
